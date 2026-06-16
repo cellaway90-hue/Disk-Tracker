@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>DiscVault</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/quagga/0.12.1/quagga.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Inter:wght@300;400;500;600&display=swap');
+  :root {
+    --bg: #0d0d0f; --surface: #16161a; --surface2: #1e1e24; --border: #2a2a32;
+    --accent: #e8c97e; --accent2: #c4a45a; --text: #f0eff4; --muted: #7c7c8e;
+    --watched: #4caf7d; --danger: #e05c5c; --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Inter', sans-serif; min-height: 100vh; overflow-x: hidden; }
+
+  /* SETUP */
+  #api-setup { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 24px; text-align: center; }
+  #api-setup h1 { font-family: 'DM Serif Display', serif; font-size: 2.4rem; color: var(--accent); margin-bottom: 8px; }
+  #api-setup p { color: var(--muted); margin-bottom: 24px; line-height: 1.7; max-width: 320px; }
+  #api-setup a { color: var(--accent); }
+  .setup-input { width: 100%; max-width: 360px; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font-size: 1rem; padding: 14px 16px; outline: none; margin-bottom: 12px; }
+  .setup-input:focus { border-color: var(--accent); }
+  #setup-error { color: var(--danger); font-size: 0.82rem; margin-bottom: 10px; min-height: 20px; }
+
+  /* APP */
+  #app { display: none; flex-direction: column; min-height: 100vh; }
+  header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 100; }
+  .logo { font-family: 'DM Serif Display', serif; font-size: 1.5rem; color: var(--accent); }
+  .logo span { color: var(--muted); font-size: 0.72rem; font-family: 'Inter', sans-serif; display: block; font-weight: 300; margin-top: -2px; }
+  nav { background: var(--surface); border-top: 1px solid var(--border); display: flex; position: fixed; bottom: 0; left: 0; right: 0; z-index: 100; }
+  .nav-btn { flex: 1; background: none; border: none; color: var(--muted); padding: 12px 4px 10px; font-size: 0.65rem; font-family: 'Inter', sans-serif; cursor: pointer; transition: color 0.2s; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .nav-btn svg { width: 22px; height: 22px; }
+  .nav-btn.active { color: var(--accent); }
+  main { flex: 1; padding: 20px 16px 100px; }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  /* SEARCH */
+  .search-bar { display: flex; gap: 8px; margin-bottom: 20px; }
+  .search-bar input { flex: 1; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font-size: 0.95rem; padding: 12px 14px; outline: none; }
+  .search-bar input:focus { border-color: var(--accent); }
+  .search-bar input::placeholder { color: var(--muted); }
+
+  .btn { background: var(--accent); color: #0d0d0f; border: none; border-radius: var(--radius); padding: 12px 16px; font-weight: 600; font-size: 0.85rem; cursor: pointer; transition: background 0.2s; white-space: nowrap; font-family: 'Inter', sans-serif; }
+  .btn:hover { background: var(--accent2); }
+  .btn.outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  .btn.outline:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.danger { background: var(--danger); color: white; }
+  .btn.sm { padding: 8px 12px; font-size: 0.78rem; }
+  .btn.green { background: var(--watched); color: white; }
+
+  /* MOVIE GRID */
+  .movie-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; }
+  .movie-card { background: var(--surface); border-radius: var(--radius); overflow: hidden; cursor: pointer; border: 1px solid var(--border); transition: border-color 0.2s, transform 0.15s; position: relative; }
+  .movie-card:active { transform: scale(0.97); }
+  .movie-card.watched { border-color: var(--watched); }
+  .movie-card img { width: 100%; aspect-ratio: 2/3; object-fit: cover; display: block; background: var(--surface2); }
+  .movie-card-info { padding: 8px 10px 10px; }
+  .movie-card-title { font-size: 0.78rem; font-weight: 600; line-height: 1.3; margin-bottom: 2px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .movie-card-year { font-size: 0.7rem; color: var(--muted); }
+  .watched-badge { position: absolute; top: 6px; right: 6px; background: var(--watched); border-radius: 50%; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; }
+  .disc-badge { position: absolute; top: 6px; left: 6px; font-size: 0.6rem; font-weight: 700; padding: 2px 5px; border-radius: 4px; background: #2a4a8a; color: #a0c0ff; letter-spacing: 0.05em; }
+  .disc-badge.dvd { background: #4a2a2a; color: #ffaaaa; }
+
+  /* RESULT LIST */
+  .result-item { display: flex; gap: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin-bottom: 10px; cursor: pointer; transition: border-color 0.2s; }
+  .result-item:hover { border-color: var(--accent); }
+  .result-item img { width: 52px; height: 78px; object-fit: cover; border-radius: 6px; background: var(--surface2); flex-shrink: 0; }
+  .result-info h4 { font-size: 0.9rem; margin-bottom: 4px; }
+  .result-info p { font-size: 0.78rem; color: var(--muted); line-height: 1.5; }
+
+  /* MODAL */
+  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 200; overflow-y: auto; padding: 20px 16px 40px; }
+  .modal-overlay.open { display: flex; align-items: flex-start; justify-content: center; }
+  .modal { background: var(--surface); border-radius: 16px; border: 1px solid var(--border); width: 100%; max-width: 480px; margin-top: 20px; overflow: hidden; }
+  .modal-poster { width: 100%; aspect-ratio: 16/9; object-fit: cover; background: var(--surface2); display: block; }
+  .modal-body { padding: 20px; }
+  .modal-title { font-family: 'DM Serif Display', serif; font-size: 1.6rem; margin-bottom: 4px; }
+  .modal-meta { color: var(--muted); font-size: 0.82rem; margin-bottom: 14px; }
+  .modal-plot { font-size: 0.88rem; line-height: 1.6; color: #c0bfd0; margin-bottom: 16px; }
+  .modal-section { margin-bottom: 14px; }
+  .modal-section h4 { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+  .modal-section p { font-size: 0.85rem; line-height: 1.5; }
+  .tag { display: inline-block; background: var(--surface2); border: 1px solid var(--border); border-radius: 20px; padding: 3px 10px; font-size: 0.75rem; margin: 2px; }
+  .modal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+  .disc-selector { display: flex; gap: 8px; margin-bottom: 16px; }
+  .disc-option { flex: 1; background: var(--surface2); border: 2px solid var(--border); border-radius: 8px; padding: 8px; text-align: center; font-size: 0.8rem; cursor: pointer; transition: all 0.2s; font-weight: 600; color: var(--muted); }
+  .disc-option.selected.bluray { border-color: #4a7aff; color: #a0c0ff; background: #1a2a4a; }
+  .disc-option.selected.dvd { border-color: #ff6060; color: #ffaaaa; background: #3a1a1a; }
+
+  /* SCANNER */
+  #scanner-container { position: fixed; inset: 0; background: #000; z-index: 300; display: none; flex-direction: column; }
+  #scanner-container.open { display: flex; }
+  #scanner-video-wrap { flex: 1; position: relative; overflow: hidden; }
+  #scanner-video-wrap video, #scanner-video-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .scanner-reticle { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 260px; height: 100px; border: 2px solid var(--accent); border-radius: 8px; box-shadow: 0 0 0 2000px rgba(0,0,0,0.55); }
+  .scanner-label { position: absolute; bottom: 16px; left: 0; right: 0; text-align: center; color: white; font-size: 0.85rem; }
+  .scanner-close { position: absolute; top: 16px; right: 16px; background: rgba(0,0,0,0.6); border: none; color: white; font-size: 1.5rem; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 10; }
+
+  /* PEOPLE */
+  .section-title { font-family: 'DM Serif Display', serif; font-size: 1.3rem; margin-bottom: 4px; color: var(--accent); }
+  .section-sub { font-size: 0.8rem; color: var(--muted); margin-bottom: 20px; }
+  .person-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 10px; cursor: pointer; transition: border-color 0.2s; }
+  .person-card:hover { border-color: var(--accent); }
+  .person-card h4 { font-size: 0.95rem; margin-bottom: 4px; }
+  .person-card p { font-size: 0.78rem; color: var(--muted); }
+  .person-role { font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin-bottom: 2px; }
+  .filmography-list { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .film-chip { font-size: 0.72rem; background: var(--surface2); border-radius: 4px; padding: 2px 7px; color: var(--muted); }
+  .film-chip.watched { color: var(--watched); }
+  .tabs { display: flex; gap: 0; background: var(--surface2); border-radius: var(--radius); padding: 3px; margin-bottom: 20px; }
+  .tab { flex: 1; background: none; border: none; color: var(--muted); padding: 8px; border-radius: 9px; font-size: 0.82rem; cursor: pointer; font-family: 'Inter', sans-serif; transition: all 0.2s; }
+  .tab.active { background: var(--surface); color: var(--text); font-weight: 600; }
+
+  .empty-state { text-align: center; padding: 60px 20px; color: var(--muted); }
+  .empty-state p { font-size: 0.88rem; line-height: 1.6; }
+  .filter-bar { display: flex; gap: 8px; margin-bottom: 16px; overflow-x: auto; padding-bottom: 2px; }
+  .filter-btn { background: var(--surface2); border: 1px solid var(--border); border-radius: 20px; color: var(--muted); padding: 6px 14px; font-size: 0.78rem; cursor: pointer; white-space: nowrap; font-family: 'Inter', sans-serif; transition: all 0.2s; }
+  .filter-btn.active { background: var(--accent); color: #0d0d0f; border-color: var(--accent); font-weight: 600; }
+
+  .toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 10px 20px; font-size: 0.85rem; z-index: 500; opacity: 0; transition: opacity 0.3s; pointer-events: none; white-space: nowrap; max-width: 90vw; text-align: center; }
+  .toast.show { opacity: 1; }
+
+  #loading-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 400; align-items: center; justify-content: center; flex-direction: column; gap: 12px; }
+  #loading-overlay.open { display: flex; }
+  .spinner { width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 20px; }
+  .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; text-align: center; }
+  .stat-num { font-family: 'DM Serif Display', serif; font-size: 2rem; color: var(--accent); line-height: 1; margin-bottom: 4px; }
+  .stat-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+</style>
+</head>
+<body>
+
+<!-- API SETUP -->
+<div id="api-setup">
+  <div style="font-size:3rem;margin-bottom:12px">🎬</div>
+  <h1>DiscVault</h1>
+  <p>Your personal DVD & Blu-ray catalogue.<br><br>
+  Needs a free OMDB API key for film data.<br>
+  Get one at <a href="https://www.omdbapi.com/apikey.aspx" target="_blank">omdbapi.com/apikey.aspx</a> — free &amp; instant (check your email for the key).</p>
+  <input type="text" id="api-key-input" class="setup-input" placeholder="Paste your OMDB API key here" autocomplete="off" />
+  <div id="setup-error"></div>
+  <button class="btn" style="width:100%;max-width:360px" id="start-btn" onclick="saveApiKey()">Verify &amp; Start →</button>
+</div>
+
+<!-- MAIN APP -->
+<div id="app">
+  <header>
+    <div class="logo">DiscVault <span>Your collection</span></div>
+    <button class="btn sm outline" onclick="changeApiKey()" style="font-size:0.7rem;padding:6px 10px">⚙ API Key</button>
+  </header>
+  <main>
+    <!-- COLLECTION -->
+    <div id="view-collection" class="view active">
+      <div class="filter-bar">
+        <button class="filter-btn active" onclick="setFilter('all',this)">All</button>
+        <button class="filter-btn" onclick="setFilter('unwatched',this)">Unwatched</button>
+        <button class="filter-btn" onclick="setFilter('watched',this)">Watched</button>
+        <button class="filter-btn" onclick="setFilter('bluray',this)">Blu-ray</button>
+        <button class="filter-btn" onclick="setFilter('dvd',this)">DVD</button>
+      </div>
+      <div id="collection-grid" class="movie-grid"></div>
+      <div id="collection-empty" class="empty-state" style="display:none">
+        <p>Your collection is empty.<br>Add films using the Search or Scan tabs.</p>
+      </div>
+    </div>
+
+    <!-- SEARCH -->
+    <div id="view-search" class="view">
+      <div class="search-bar">
+        <input type="text" id="search-input" placeholder="Search for a film…" onkeydown="if(event.key==='Enter')searchFilms()" />
+        <button class="btn" onclick="searchFilms()">Search</button>
+        <button class="btn outline" onclick="openScanner()" title="Scan barcode" style="padding:12px">
+          <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="display:block"><rect x="3" y="3" width="4" height="18" rx="1" stroke-width="2"/><rect x="9" y="3" width="2" height="18" rx="0.5" stroke-width="2"/><rect x="13" y="3" width="3" height="18" rx="0.5" stroke-width="2"/><rect x="18" y="3" width="3" height="18" rx="0.5" stroke-width="2"/></svg>
+        </button>
+      </div>
+      <div id="search-results"></div>
+    </div>
+
+    <!-- PEOPLE -->
+    <div id="view-people" class="view">
+      <div class="section-title">Cast &amp; Crew</div>
+      <div class="section-sub">From films you've marked as watched</div>
+      <div class="tabs">
+        <button class="tab active" onclick="setPeopleTab('actors',this)">Actors</button>
+        <button class="tab" onclick="setPeopleTab('directors',this)">Directors</button>
+      </div>
+      <div id="people-list"></div>
+    </div>
+
+    <!-- STATS -->
+    <div id="view-stats" class="view">
+      <div class="section-title">Your Stats</div>
+      <div class="section-sub">Collection overview</div>
+      <div id="stats-content"></div>
+    </div>
+  </main>
+
+  <nav>
+    <button class="nav-btn active" onclick="showView('collection',this)">
+      <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+      Collection
+    </button>
+    <button class="nav-btn" onclick="showView('search',this)">
+      <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+      Add Film
+    </button>
+    <button class="nav-btn" onclick="showView('people',this)">
+      <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+      People
+    </button>
+    <button class="nav-btn" onclick="showView('stats',this)">
+      <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+      Stats
+    </button>
+  </nav>
+</div>
+
+<!-- MOVIE MODAL -->
+<div id="movie-modal" class="modal-overlay">
+  <div class="modal">
+    <img id="modal-poster" class="modal-poster" src="" alt="">
+    <div class="modal-body">
+      <div style="color:var(--accent);font-size:0.85rem;margin-bottom:4px" id="modal-stars"></div>
+      <div class="modal-title" id="modal-title"></div>
+      <div class="modal-meta" id="modal-meta"></div>
+      <div class="modal-plot" id="modal-plot"></div>
+      <div class="modal-section"><h4>Director</h4><p id="modal-director"></p></div>
+      <div class="modal-section"><h4>Cast</h4><p id="modal-cast"></p></div>
+      <div class="modal-section"><h4>Genre</h4><div id="modal-genre"></div></div>
+      <div class="disc-selector" id="modal-disc-selector">
+        <div class="disc-option bluray selected" onclick="selectDisc('Blu-ray',this)">🔵 Blu-ray</div>
+        <div class="disc-option dvd" onclick="selectDisc('DVD',this)">🔴 DVD</div>
+      </div>
+      <div class="modal-actions" id="modal-actions"></div>
+    </div>
+  </div>
+</div>
+
+<!-- PERSON MODAL -->
+<div id="person-modal" class="modal-overlay">
+  <div class="modal">
+    <div class="modal-body">
+      <div class="person-role" id="pmodal-role"></div>
+      <div class="modal-title" id="pmodal-name"></div>
+      <div class="modal-meta" id="pmodal-meta"></div>
+      <div class="modal-section"><h4>Films in your collection</h4><div id="pmodal-films" class="filmography-list"></div></div>
+      <div class="modal-actions"><button class="btn outline" onclick="closePersonModal()">Close</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- SCANNER -->
+<div id="scanner-container">
+  <div id="scanner-video-wrap">
+    <div class="scanner-reticle"></div>
+    <div class="scanner-label">Point at the barcode on your disc case</div>
+  </div>
+  <button class="scanner-close" onclick="closeScanner()">✕</button>
+</div>
+
+<!-- LOADING -->
+<div id="loading-overlay">
+  <div class="spinner"></div>
+  <div style="color:var(--muted);font-size:0.85rem" id="loading-msg">Searching…</div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+let API_KEY = '';
+let collection = [];
+let currentMovie = null;
+let selectedDisc = 'Blu-ray';
+let collectionFilter = 'all';
+let peopleTab = 'actors';
+
+// ── INIT ──────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  API_KEY = localStorage.getItem('discvault_key') || '';
+  const saved = localStorage.getItem('discvault_col');
+  if (saved) try { collection = JSON.parse(saved); } catch(e) {}
+  if (API_KEY) { launchApp(); } 
+});
+
+function launchApp() {
+  document.getElementById('api-setup').style.display = 'none';
+  document.getElementById('app').style.display = 'flex';
+  renderCollection();
+}
+
+async function saveApiKey() {
+  const key = document.getElementById('api-key-input').value.trim();
+  const errEl = document.getElementById('setup-error');
+  const btn = document.getElementById('start-btn');
+  if (!key) { errEl.textContent = 'Please paste your API key.'; return; }
+  errEl.textContent = '';
+  btn.textContent = 'Verifying…';
+  btn.disabled = true;
+  try {
+    const r = await fetch(`https://www.omdbapi.com/?i=tt0133093&apikey=${key}`);
+    const d = await r.json();
+    if (d.Response === 'True') {
+      API_KEY = key;
+      localStorage.setItem('discvault_key', key);
+      launchApp();
+    } else {
+      errEl.textContent = 'Invalid key: ' + (d.Error || 'OMDB rejected it. Double-check the key.');
+    }
+  } catch(e) {
+    errEl.textContent = 'Network error — are you online?';
+  }
+  btn.textContent = 'Verify & Start →';
+  btn.disabled = false;
+}
+
+function changeApiKey() {
+  document.getElementById('api-key-input').value = API_KEY;
+  document.getElementById('setup-error').textContent = '';
+  document.getElementById('api-setup').style.display = 'flex';
+  document.getElementById('app').style.display = 'none';
+}
+
+function saveCollection() { localStorage.setItem('discvault_col', JSON.stringify(collection)); }
+
+// ── NAVIGATION ────────────────────────────────────────
+function showView(name, btn) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('view-' + name).classList.add('active');
+  btn.classList.add('active');
+  if (name === 'people') renderPeople();
+  if (name === 'stats') renderStats();
+  if (name === 'collection') renderCollection();
+}
+
+// ── OMDB API ──────────────────────────────────────────
+async function omdbSearch(q) {
+  const url = `https://www.omdbapi.com/?s=${encodeURIComponent(q)}&type=movie&apikey=${API_KEY}`;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+
+async function omdbGet(id) {
+  const url = `https://www.omdbapi.com/?i=${id}&plot=full&apikey=${API_KEY}`;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+
+// ── SEARCH ────────────────────────────────────────────
+async function searchFilms() {
+  const q = document.getElementById('search-input').value.trim();
+  if (!q) return;
+  const res = document.getElementById('search-results');
+  res.innerHTML = '';
+  showLoading(true, 'Searching…');
+  try {
+    const data = await omdbSearch(q);
+    showLoading(false);
+    if (data.Response === 'False') {
+      res.innerHTML = `<div class="empty-state"><p>${data.Error || 'No results found.'}</p></div>`;
+      return;
+    }
+    data.Search.forEach(m => {
+      const inCol = collection.find(c => c.imdbID === m.imdbID);
+      const el = document.createElement('div');
+      el.className = 'result-item';
+      el.innerHTML = `
+        <img src="${m.Poster !== 'N/A' ? m.Poster : ''}" alt="" onerror="this.style.background='#1e1e24'">
+        <div class="result-info">
+          <h4>${m.Title}</h4>
+          <p>${m.Year}<br>${inCol ? `<span style="color:var(--watched)">✓ In collection (${inCol.discType})</span>` : 'Tap to view &amp; add'}</p>
+        </div>`;
+      el.onclick = () => fetchAndShowMovie(m.imdbID);
+      res.appendChild(el);
+    });
+  } catch(e) {
+    showLoading(false);
+    res.innerHTML = `<div class="empty-state"><p>Search failed: ${e.message}<br><br>Check your internet connection. If this persists, your API key may have expired.</p></div>`;
+  }
+}
+
+// ── MOVIE MODAL ───────────────────────────────────────
+async function fetchAndShowMovie(imdbID) {
+  const inCol = collection.find(c => c.imdbID === imdbID);
+  if (inCol) { openMovieModal(inCol); return; }
+  showLoading(true, 'Loading details…');
+  try {
+    const m = await omdbGet(imdbID);
+    showLoading(false);
+    if (m.Response === 'False') { showToast('Film not found'); return; }
+    openMovieModal(m);
+  } catch(e) {
+    showLoading(false);
+    showToast('Error: ' + e.message);
+  }
+}
+
+function openMovieModal(m) {
+  currentMovie = m;
+  const inCol = collection.find(c => c.imdbID === (m.imdbID));
+  const poster = (m.Poster && m.Poster !== 'N/A') ? m.Poster : (m.poster || '');
+  document.getElementById('modal-poster').src = poster;
+  document.getElementById('modal-title').textContent = m.Title || m.title || '';
+  const rating = m.imdbRating || '';
+  document.getElementById('modal-stars').textContent = rating && rating !== 'N/A' ? `★ ${rating}/10 on IMDb` : '';
+  document.getElementById('modal-meta').textContent = [m.Year||m.year, m.Runtime||m.runtime, m.Rated||m.rated].filter(Boolean).join(' · ');
+  document.getElementById('modal-plot').textContent = m.Plot || m.plot || '';
+  document.getElementById('modal-director').textContent = m.Director || m.director || '';
+  document.getElementById('modal-cast').textContent = m.Actors || m.actors || '';
+  const genres = document.getElementById('modal-genre');
+  genres.innerHTML = '';
+  const genreStr = m.Genre || m.genre || '';
+  genreStr.split(',').forEach(g => { if(g.trim()) { const t=document.createElement('span'); t.className='tag'; t.textContent=g.trim(); genres.appendChild(t); }});
+
+  const discSel = document.getElementById('modal-disc-selector');
+  discSel.style.display = inCol ? 'none' : 'flex';
+  if (!inCol) selectDisc(selectedDisc, discSel.querySelector('.disc-option.'+(selectedDisc==='Blu-ray'?'bluray':'dvd')));
+
+  const actions = document.getElementById('modal-actions');
+  actions.innerHTML = '';
+  if (inCol) {
+    const wb = document.createElement('button');
+    wb.className = 'btn' + (inCol.watched ? ' green' : '');
+    wb.textContent = inCol.watched ? '✓ Watched' : 'Mark as Watched';
+    wb.onclick = () => toggleWatched(inCol.imdbID);
+    actions.appendChild(wb);
+    const rb = document.createElement('button');
+    rb.className = 'btn danger sm'; rb.textContent = 'Remove';
+    rb.onclick = () => removeFromCollection(inCol.imdbID);
+    actions.appendChild(rb);
+  } else {
+    const ab = document.createElement('button');
+    ab.className = 'btn'; ab.textContent = '+ Add to Collection';
+    ab.onclick = () => addToCollection(m);
+    actions.appendChild(ab);
+  }
+  const cb = document.createElement('button');
+  cb.className = 'btn outline'; cb.textContent = 'Close';
+  cb.onclick = closeMovieModal;
+  actions.appendChild(cb);
+  document.getElementById('movie-modal').classList.add('open');
+}
+
+function closeMovieModal() { document.getElementById('movie-modal').classList.remove('open'); }
+
+function selectDisc(type, el) {
+  selectedDisc = type;
+  document.querySelectorAll('.disc-option').forEach(d => d.classList.remove('selected'));
+  if (el) el.classList.add('selected');
+}
+
+// ── COLLECTION ────────────────────────────────────────
+function addToCollection(m) {
+  const id = m.imdbID || m.imdbid;
+  if (collection.find(c => c.imdbID === id)) { showToast('Already in collection'); return; }
+  collection.push({
+    imdbID: id,
+    title: m.Title || m.title,
+    year: m.Year || m.year,
+    poster: (m.Poster && m.Poster !== 'N/A') ? m.Poster : (m.poster || ''),
+    plot: m.Plot || m.plot || '',
+    director: m.Director || m.director || '',
+    actors: m.Actors || m.actors || '',
+    genre: m.Genre || m.genre || '',
+    runtime: m.Runtime || m.runtime || '',
+    rated: m.Rated || m.rated || '',
+    imdbRating: m.imdbRating || '',
+    discType: selectedDisc,
+    watched: false,
+    addedAt: Date.now()
+  });
+  saveCollection();
+  showToast(`"${m.Title || m.title}" added`);
+  closeMovieModal();
+  renderCollection();
+}
+
+function toggleWatched(id) {
+  const item = collection.find(c => c.imdbID === id);
+  if (!item) return;
+  item.watched = !item.watched;
+  saveCollection();
+  showToast(item.watched ? '✓ Marked as watched' : 'Marked as unwatched');
+  closeMovieModal();
+  renderCollection();
+}
+
+function removeFromCollection(id) {
+  collection = collection.filter(c => c.imdbID !== id);
+  saveCollection();
+  showToast('Removed from collection');
+  closeMovieModal();
+  renderCollection();
+}
+
+function setFilter(f, btn) {
+  collectionFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderCollection();
+}
+
+function renderCollection() {
+  const grid = document.getElementById('collection-grid');
+  const empty = document.getElementById('collection-empty');
+  let items = [...collection];
+  if (collectionFilter === 'watched') items = items.filter(i => i.watched);
+  if (collectionFilter === 'unwatched') items = items.filter(i => !i.watched);
+  if (collectionFilter === 'bluray') items = items.filter(i => i.discType === 'Blu-ray');
+  if (collectionFilter === 'dvd') items = items.filter(i => i.discType === 'DVD');
+  items.sort((a,b) => a.title.localeCompare(b.title));
+  grid.innerHTML = '';
+  if (items.length === 0) { empty.style.display = 'block'; return; }
+  empty.style.display = 'none';
+  items.forEach(item => {
+    const card = document.createElement('div');
+    card.className = 'movie-card' + (item.watched ? ' watched' : '');
+    card.innerHTML = `
+      <img src="${item.poster}" alt="" onerror="this.style.background='#1e1e24'">
+      <span class="disc-badge ${item.discType==='DVD'?'dvd':''}">${item.discType==='DVD'?'DVD':'BD'}</span>
+      ${item.watched?'<span class="watched-badge"><svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="white"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg></span>':''}
+      <div class="movie-card-info">
+        <div class="movie-card-title">${item.title}</div>
+        <div class="movie-card-year">${item.year}</div>
+      </div>`;
+    card.onclick = () => openMovieModal(item);
+    grid.appendChild(card);
+  });
+}
+
+// ── PEOPLE ────────────────────────────────────────────
+function setPeopleTab(tab, btn) {
+  peopleTab = tab;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  renderPeople();
+}
+
+function renderPeople() {
+  const watched = collection.filter(m => m.watched);
+  const list = document.getElementById('people-list');
+  list.innerHTML = '';
+  if (!watched.length) { list.innerHTML = '<div class="empty-state"><p>Mark some films as watched to see cast & crew here.</p></div>'; return; }
+  const map = {};
+  watched.forEach(film => {
+    const field = peopleTab === 'actors' ? film.actors : film.director;
+    if (!field) return;
+    field.split(',').forEach(name => {
+      name = name.trim();
+      if (!name || name === 'N/A') return;
+      if (!map[name]) map[name] = { name, role: peopleTab === 'actors' ? 'Actor' : 'Director', films: [] };
+      map[name].films.push(film);
+    });
+  });
+  const people = Object.values(map).sort((a,b) => b.films.length - a.films.length);
+  if (!people.length) { list.innerHTML = '<div class="empty-state"><p>No data available.</p></div>'; return; }
+  people.forEach(p => {
+    const card = document.createElement('div');
+    card.className = 'person-card';
+    card.innerHTML = `
+      <div class="person-role">${p.role}</div>
+      <h4>${p.name}</h4>
+      <p>${p.films.length} film${p.films.length!==1?'s':''} watched</p>
+      <div class="filmography-list">${p.films.map(f=>`<span class="film-chip watched">${f.title} (${f.year})</span>`).join('')}</div>`;
+    card.onclick = () => openPersonModal(p);
+    list.appendChild(card);
+  });
+}
+
+function openPersonModal(p) {
+  document.getElementById('pmodal-role').textContent = p.role;
+  document.getElementById('pmodal-name').textContent = p.name;
+  document.getElementById('pmodal-meta').textContent = `${p.films.length} film${p.films.length!==1?'s':''} watched`;
+  document.getElementById('pmodal-films').innerHTML = p.films.map(f =>
+    `<span class="film-chip watched" style="cursor:pointer" onclick="closePersonModal();openMovieModal(collection.find(c=>c.imdbID==='${f.imdbID}'))">${f.title} (${f.year})</span>`
+  ).join('');
+  document.getElementById('person-modal').classList.add('open');
+}
+function closePersonModal() { document.getElementById('person-modal').classList.remove('open'); }
+
+// ── STATS ─────────────────────────────────────────────
+function renderStats() {
+  const el = document.getElementById('stats-content');
+  const total = collection.length, watched = collection.filter(m=>m.watched).length;
+  const bluray = collection.filter(m=>m.discType==='Blu-ray').length;
+  const dvd = collection.filter(m=>m.discType==='DVD').length;
+  const genreMap = {};
+  collection.forEach(m => { if(m.genre) m.genre.split(',').forEach(g => { const gg=g.trim(); if(gg) genreMap[gg]=(genreMap[gg]||0)+1; }); });
+  const topGenres = Object.entries(genreMap).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  el.innerHTML = `
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-num">${total}</div><div class="stat-label">Total Discs</div></div>
+      <div class="stat-card"><div class="stat-num">${watched}</div><div class="stat-label">Watched</div></div>
+      <div class="stat-card"><div class="stat-num">${bluray}</div><div class="stat-label">Blu-ray</div></div>
+      <div class="stat-card"><div class="stat-num">${dvd}</div><div class="stat-label">DVD</div></div>
+    </div>
+    ${total>0?`<div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px;margin-bottom:12px">
+      <div style="font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:10px">Watch Progress</div>
+      <div style="background:var(--surface2);border-radius:20px;overflow:hidden;height:8px;margin-bottom:6px">
+        <div style="background:var(--watched);width:${Math.round(watched/total*100)}%;height:100%;border-radius:20px"></div>
+      </div>
+      <div style="font-size:.78rem;color:var(--muted)">${Math.round(watched/total*100)}% · ${total-watched} remaining</div>
+    </div>`:''}
+    ${topGenres.length?`<div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px">
+      <div style="font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:10px">Top Genres</div>
+      ${topGenres.map(([g,c])=>`<div style="display:flex;justify-content:space-between;margin-bottom:8px"><span style="font-size:.85rem">${g}</span><span style="font-size:.78rem;color:var(--muted)">${c}</span></div>`).join('')}
+    </div>`:''}`;
+}
+
+// ── SCANNER ───────────────────────────────────────────
+function openScanner() {
+  document.getElementById('scanner-container').classList.add('open');
+  // wait for layout
+  setTimeout(() => {
+    Quagga.init({
+      inputStream: { name: 'Live', type: 'LiveStream', target: document.getElementById('scanner-video-wrap'), constraints: { facingMode: 'environment' } },
+      decoder: { readers: ['ean_reader','upc_reader','upc_e_reader'] }
+    }, err => {
+      if (err) { showToast('Camera error: ' + err.message); closeScanner(); return; }
+      Quagga.start();
+    });
+  }, 100);
+
+  let lastCode = null;
+  Quagga.onDetected(async result => {
+    const code = result.codeResult.code;
+    if (code === lastCode) return;
+    lastCode = code;
+    Quagga.stop();
+    closeScanner();
+    showLoading(true, 'Looking up barcode ' + code + '…');
+    // Try UPCitemdb first, fall back to OMDB search
+    let title = null;
+    try {
+      const r = await fetch('https://api.upcitemdb.com/prod/trial/lookup?upc=' + code);
+      const d = await r.json();
+      if (d.items && d.items[0]) title = d.items[0].title.replace(/\s*(blu.?ray|dvd|4k|uhd|edition|special|collector|limited|widescreen|full\s?screen)\s*/gi,'').trim();
+    } catch(e) {}
+    if (title) {
+      try {
+        const d = await omdbSearch(title);
+        if (d.Response === 'True' && d.Search[0]) { showLoading(false); fetchAndShowMovie(d.Search[0].imdbID); return; }
+      } catch(e) {}
+    }
+    showLoading(false);
+    showToast('Could not identify barcode. Try searching manually.');
+    showView('search', document.querySelectorAll('.nav-btn')[1]);
+    document.getElementById('search-input').value = title || code;
+  });
+}
+
+function closeScanner() {
+  try { Quagga.stop(); } catch(e) {}
+  document.getElementById('scanner-container').classList.remove('open');
+}
+
+// ── HELPERS ───────────────────────────────────────────
+function showLoading(show, msg) {
+  document.getElementById('loading-overlay').classList.toggle('open', show);
+  if (msg) document.getElementById('loading-msg').textContent = msg;
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+document.getElementById('movie-modal').addEventListener('click', function(e) { if(e.target===this) closeMovieModal(); });
+document.getElementById('person-modal').addEventListener('click', function(e) { if(e.target===this) closePersonModal(); });
+document.getElementById('api-key-input').addEventListener('keydown', e => { if(e.key==='Enter') saveApiKey(); });
+</script>
+</body>
+</html>
